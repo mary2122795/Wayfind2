@@ -1,0 +1,478 @@
+<title>Wayfinding Journey</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: full-screen night-floor map; HTML card floats right (bottom sheet on phones). */
+:root{
+  --bg:#0B0D0E; --surf:#151A1D; --panel:#1E272D; --edge:#2B343A;
+  --tx:#F2F4F5; --mu:#9AA5AC; --lime:#A8B93A; --amb:#E0B04A; --cor:#E07A5F; --gry:#7C8891; --blue:#4C8DF6;
+  --head:"Space Grotesk","Inter",system-ui,sans-serif; --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:dark;
+}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:var(--tx);font-family:var(--body);font-size:14px;line-height:1.5;
+  padding-left:max(0px,env(safe-area-inset-left,0px));padding-right:max(0px,env(safe-area-inset-right,0px))}
+#app{position:relative;height:100%;overflow:hidden;touch-action:none}
+#stage{position:absolute;inset:0}
+#map{width:100%;height:100%;display:block;font-family:var(--body)}
+.dotgrid{fill:url(#dots)}
+/* header */
+#top{position:absolute;left:0;right:0;top:0;display:flex;gap:12px 24px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;
+  padding:16px max(16px,env(safe-area-inset-left,0px)) 0 max(16px,env(safe-area-inset-left,0px));pointer-events:none;z-index:5}
+#top>*{pointer-events:auto}
+h1{font:700 22px/1.1 var(--head);color:var(--lime);margin:0;letter-spacing:-.01em}
+#sub{color:var(--mu);font-size:12.5px;margin-top:4px;max-width:34ch}
+#chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:7px;font:600 12px var(--body);color:var(--tx);background:rgba(21,26,29,.85);border:1.5px solid var(--edge);border-radius:99px;padding:6px 11px;cursor:pointer}
+.chip i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.chip[aria-pressed=false]{color:var(--mu);border-style:dashed}
+.chip[aria-pressed=false] i{background:transparent;box-shadow:inset 0 0 0 1.5px var(--c)}
+.chip:focus-visible,button:focus-visible,.dot:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+/* card */
+#card{position:absolute;right:24px;top:84px;width:min(340px,calc(100% - 48px));display:flex;flex-direction:column;z-index:6;
+  background:var(--panel);border:1.5px solid var(--edge);border-radius:16px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45);
+  transition:opacity .35s,transform .35s;max-height:calc(100% - 108px)}
+#card #body{flex:0 1 auto}
+#card.swap{opacity:0;transform:translateY(8px)}
+#cardhead{padding:14px 18px 12px;background:var(--c,var(--lime));color:#0B0D0E;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+#cardhead .ch{font:700 11px var(--body);letter-spacing:.09em;text-transform:uppercase;opacity:.8}
+#cardhead h2{font:700 21px/1.1 var(--head);margin:3px 0 0;letter-spacing:-.01em}
+#status{font:700 11px var(--body);border:1.5px solid rgba(11,13,14,.55);border-radius:99px;padding:3px 9px;white-space:nowrap}
+#body{padding:14px 16px;overflow:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:14px}
+#body h3{font:700 11px var(--body);letter-spacing:.09em;text-transform:uppercase;color:var(--c,var(--lime));margin:0 0 4px}
+#body p{margin:0;color:var(--tx);max-width:60ch;font-size:13px}
+#body li{font-size:13px}
+#body ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px}
+#body li::marker{color:var(--c,var(--lime))}
+.lede{font-size:14.5px;font-weight:500}
+.src{display:flex;flex-wrap:wrap;gap:6px}
+.src span{font-size:12px;color:var(--mu);border:1px solid var(--edge);border-radius:6px;padding:2px 8px}
+.more{display:none;flex-direction:column;gap:14px;border-top:1px dashed var(--edge);padding-top:14px}
+.more.open{display:flex}
+.draft{font:600 11px var(--body);color:var(--amb);border:1px dashed var(--amb);border-radius:6px;padding:2px 8px;align-self:flex-start}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{font:700 13px var(--body);cursor:pointer;border-radius:99px;padding:9px 16px;border:1.5px solid var(--lime);background:transparent;color:var(--lime)}
+button.solid{background:var(--lime);color:#0B0D0E}
+button.cor{border-color:var(--cor);color:var(--cor)}
+button.cor.solid{background:var(--cor);color:#0B0D0E}
+button.amb{border-color:var(--amb);color:var(--amb)}
+button.amb[aria-pressed=true]{background:var(--amb);color:#0B0D0E}
+button.link{border:0;padding:0;background:none;text-decoration:underline;color:var(--mu);font-weight:600;align-self:flex-start}
+#actions{display:flex;gap:8px;padding:12px 18px 16px;border-top:1px solid var(--edge);align-items:center}
+#actions .sp{flex:1}
+#count{color:var(--mu);font-size:12px;font-variant-numeric:tabular-nums}
+.result{background:var(--surf);border:1px solid var(--amb);border-radius:10px;padding:10px 12px}
+/* bottom bar */
+#mini{transition:opacity .3s;position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:16px;width:170px;background:rgba(21,26,29,.88);border:1.5px solid var(--edge);border-radius:12px;z-index:5}
+#mini svg{display:block;width:100%;height:auto}
+#mini .md{cursor:pointer}
+#stepper{position:absolute;left:218px;bottom:20px;display:flex;gap:7px;align-items:center;z-index:5}
+.dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--c);background:transparent;padding:0;cursor:pointer}
+.dot.done{background:var(--c)}
+.dot.now{background:var(--tx);border-color:var(--tx);transform:scale(1.35)}
+#legend2{transition:opacity .3s;position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:182px;color:var(--mu);font-size:11.5px;z-index:5;line-height:1.6;pointer-events:none}
+#legend2 b{color:var(--lime);font-weight:600}
+#tip{position:fixed;pointer-events:none;z-index:9;background:var(--panel);border:1.5px solid var(--edge);border-radius:10px;padding:8px 11px;max-width:230px;font-size:12.5px;opacity:0;transition:opacity .15s}
+#tip b{display:block;font:700 13.5px var(--head);margin-bottom:2px}
+#tip em{font-style:normal;color:var(--mu)}
+#toast{position:absolute;left:50%;top:78px;transform:translate(-50%,-12px);background:var(--cor);color:#0B0D0E;font-weight:700;padding:9px 16px;border-radius:99px;z-index:9;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;max-width:90%;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+/* svg states */
+.stop{cursor:pointer;transition:opacity .3s}
+.stop .badge{transition:transform .2s}
+.stop .badge,.stop .panel{transform-box:fill-box;transform-origin:center}
+.stop:hover .badge{transform:scale(1.18)}
+.stop.active .panel{opacity:0}
+#map.hide-est [data-status=est],#map.hide-plan [data-status=plan],#map.hide-pend [data-status=pend],#map.hide-exp [data-status=exp]{opacity:.1}
+.rt{transition:opacity .3s,stroke-width .3s}
+.rt.off{opacity:.2}.rt.on{stroke-width:9}
+.fl{cursor:pointer;transition:opacity .3s}.fl.off{opacity:.3}
+.rhit{cursor:pointer}
+#trav{filter:drop-shadow(0 0 7px #fff)}
+@media (max-width:760px){
+  h1{font-size:18px}#sub{display:none}
+  .chip{padding:4px 8px;font-size:11px}
+  #card{top:auto;right:12px;left:12px;bottom:12px;width:auto;height:46%;max-height:none}
+  #cardhead{padding:10px 14px}#cardhead h2{font-size:20px}
+  #body{padding:12px 14px;gap:10px}#actions{padding:10px 14px 12px}
+  #mini,#legend2
+  #stepper{left:50%;transform:translateX(-50%);bottom:auto;top:100px;gap:5px}
+  .dot{width:10px;height:10px}
+  #toast{top:110px}
+}
+@media (prefers-reduced-motion:reduce){#card,.stop,.rt,#toast{transition:none}}
+</style>
+
+<div id="app">
+  <div id="stage">
+    <svg id="map" viewBox="0 40 1200 1000" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Board-game style map of the dissertation journey from Departure to Destination">
+      <defs>
+        <pattern id="dots" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#1B2226"/></pattern>
+        <filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
+        <mask id="litmask" maskUnits="userSpaceOnUse" x="-2000" y="-2000" width="6000" height="6000"><path id="maskpath" d="M110 890 C141.7 897.5 231.7 935.8 300 935 C368.3 934.2 446.7 885.0 520 885 C593.3 885.0 666.7 934.2 740 935 C813.3 935.8 906.7 919.2 960 890 C1013.3 860.8 1047.5 811.7 1060 760 C1072.5 708.3 1033.3 640.0 1035 580 C1036.7 520.0 1075.8 456.7 1070 400 C1064.2 343.3 1041.7 279.2 1000 240 C958.3 200.8 883.3 167.5 820 165 C756.7 162.5 686.7 225.0 620 225 C553.3 225.0 486.7 167.5 420 165 C353.3 162.5 278.3 177.5 220 210 C161.7 242.5 94.2 305.0 70 360 C45.8 415.0 76.7 480.0 75 540 C73.3 600.0 44.2 678.3 60 720 C75.8 761.7 120.0 787.5 170 790 C220.0 792.5 295.0 751.7 360 735 C425.0 718.3 493.3 691.7 560 690 C626.7 688.3 713.3 731.7 760 725 C806.7 718.3 830.0 684.2 840 650 C850.0 615.8 830.0 558.3 820 520 C810.0 481.7 806.7 442.5 780 420 C753.3 397.5 696.7 383.3 660 385 C623.3 386.7 598.3 428.3 560 430 C521.7 431.7 465.0 388.3 430 395 C395.0 401.7 360.8 439.2 350 470 C339.2 500.8 348.3 554.2 365 580 C381.7 605.8 417.5 625.8 450 625 C482.5 624.2 541.7 583.3 560 575" fill="none" stroke="#fff" stroke-width="60" stroke-linecap="butt"/></mask>
+      </defs>
+      <rect x="-3000" y="-3000" width="7000" height="7000" class="dotgrid"/>
+<g id="dead_end_spur"><line x1="564.9" y1="890.3" x2="579.0" y2="832.0" stroke="#2B343A" stroke-width="30" stroke-linecap="round"/><line x1="564.9" y1="890.3" x2="579.0" y2="832.0" stroke="#151A1D" stroke-width="24" stroke-linecap="round"/></g>
+<g id="road"><path d="M110 890 C141.7 897.5 231.7 935.8 300 935 C368.3 934.2 446.7 885.0 520 885 C593.3 885.0 666.7 934.2 740 935 C813.3 935.8 906.7 919.2 960 890 C1013.3 860.8 1047.5 811.7 1060 760 C1072.5 708.3 1033.3 640.0 1035 580 C1036.7 520.0 1075.8 456.7 1070 400 C1064.2 343.3 1041.7 279.2 1000 240 C958.3 200.8 883.3 167.5 820 165 C756.7 162.5 686.7 225.0 620 225 C553.3 225.0 486.7 167.5 420 165 C353.3 162.5 278.3 177.5 220 210 C161.7 242.5 94.2 305.0 70 360 C45.8 415.0 76.7 480.0 75 540 C73.3 600.0 44.2 678.3 60 720 C75.8 761.7 120.0 787.5 170 790 C220.0 792.5 295.0 751.7 360 735 C425.0 718.3 493.3 691.7 560 690 C626.7 688.3 713.3 731.7 760 725 C806.7 718.3 830.0 684.2 840 650 C850.0 615.8 830.0 558.3 820 520 C810.0 481.7 806.7 442.5 780 420 C753.3 397.5 696.7 383.3 660 385 C623.3 386.7 598.3 428.3 560 430 C521.7 431.7 465.0 388.3 430 395 C395.0 401.7 360.8 439.2 350 470 C339.2 500.8 348.3 554.2 365 580 C381.7 605.8 417.5 625.8 450 625 C482.5 624.2 541.7 583.3 560 575" fill="none" stroke="#2B343A" stroke-width="52" stroke-linecap="round" stroke-linejoin="round"/><path id="roadcore" d="M110 890 C141.7 897.5 231.7 935.8 300 935 C368.3 934.2 446.7 885.0 520 885 C593.3 885.0 666.7 934.2 740 935 C813.3 935.8 906.7 919.2 960 890 C1013.3 860.8 1047.5 811.7 1060 760 C1072.5 708.3 1033.3 640.0 1035 580 C1036.7 520.0 1075.8 456.7 1070 400 C1064.2 343.3 1041.7 279.2 1000 240 C958.3 200.8 883.3 167.5 820 165 C756.7 162.5 686.7 225.0 620 225 C553.3 225.0 486.7 167.5 420 165 C353.3 162.5 278.3 177.5 220 210 C161.7 242.5 94.2 305.0 70 360 C45.8 415.0 76.7 480.0 75 540 C73.3 600.0 44.2 678.3 60 720 C75.8 761.7 120.0 787.5 170 790 C220.0 792.5 295.0 751.7 360 735 C425.0 718.3 493.3 691.7 560 690 C626.7 688.3 713.3 731.7 760 725 C806.7 718.3 830.0 684.2 840 650 C850.0 615.8 830.0 558.3 820 520 C810.0 481.7 806.7 442.5 780 420 C753.3 397.5 696.7 383.3 660 385 C623.3 386.7 598.3 428.3 560 430 C521.7 431.7 465.0 388.3 430 395 C395.0 401.7 360.8 439.2 350 470 C339.2 500.8 348.3 554.2 365 580 C381.7 605.8 417.5 625.8 450 625 C482.5 624.2 541.7 583.3 560 575" fill="none" stroke="#151A1D" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M110.0 890.0 L121.9 893.3 L133.6 897.1 L145.3 900.9 L157.0 904.8 L168.7 908.6 L180.4 912.3 L192.2 915.9 L204.0 919.3 L215.9 922.5 L227.9 925.4 L239.9 928.1 L252.0 930.5 L264.1 932.4 L276.4 933.9 L288.6 934.8 L300.9 935.0 L313.2 934.2 L325.4 932.6 L337.5 930.4 L349.5 927.7 L361.4 924.5 L373.2 921.0 L385.0 917.3 L396.7 913.5 L408.4 909.6 L420.1 905.7 L431.8 902.0 L443.6 898.4 L455.4 895.0 L467.3 892.0 L479.4 889.4 L491.5 887.3 L503.7 885.8 L516.0 885.1 L528.3 885.3 L540.6 886.2 L552.8 888.0 L564.9 890.3 L576.8 893.2 L588.7 896.4 L600.5 900.0 L612.2 903.8 L623.9 907.6 L635.6 911.6 L647.2 915.5 L659.0 919.3 L670.7 922.9 L682.6 926.2 L694.5 929.1 L706.6 931.6 L718.8 933.5 L731.0 934.6 L743.3 935.0 L755.6 934.9 L767.9 934.5 L780.2 933.8 L792.5 932.9 L804.8 931.7 L817.0 930.3 L829.2 928.6 L841.4 926.7 L853.5 924.5 L865.6 922.1 L877.6 919.4 L889.5 916.4 L901.4 913.1 L913.2 909.5 L924.8 905.5 L936.3 901.1 L947.6 896.2 L958.6 890.7 L969.3 884.6 L979.5 877.8 L989.4 870.4 L998.8 862.5 L1007.7 853.9 L1016.0 844.9 L1023.8 835.4 L1031.0 825.4 L1037.6 815.0 L1043.5 804.2 L1048.8 793.1 L1053.4 781.7 L1057.3 770.0 L1060.4 758.1 L1062.1 745.9 L1062.3 733.6 L1061.4 721.3 L1059.7 709.1 L1057.3 697.0 L1054.6 685.1 L1051.6 673.1 L1048.5 661.2 L1045.4 649.3 L1042.4 637.3 L1039.8 625.3 L1037.6 613.2 L1035.9 601.0 L1035.0 588.7 L1035.2 576.4 L1036.3 564.1 L1038.2 552.0 L1040.7 539.9 L1043.7 528.0 L1047.0 516.1 L1050.5 504.3 L1054.1 492.6 L1057.7 480.8 L1061.1 468.9 L1064.2 457.0 L1066.9 445.0 L1069.0 432.9 L1070.2 420.6 L1070.5 408.3 L1069.5 396.1 L1067.9 383.9 L1065.8 371.7 L1063.2 359.7 L1060.2 347.8 L1056.6 336.0 L1052.6 324.3 L1048.2 312.8 L1043.2 301.6 L1037.7 290.6 L1031.6 279.9 L1025.0 269.5 L1017.7 259.6 L1009.8 250.1 L1001.3 241.3 L992.1 233.0 L982.5 225.4 L972.5 218.2 L962.2 211.5 L951.6 205.2 L940.7 199.4 L929.7 193.9 L918.5 188.9 L907.0 184.3 L895.5 180.1 L883.7 176.3 L871.9 173.0 L859.9 170.2 L847.8 167.9 L835.6 166.3 L823.3 165.2 L811.0 165.1 L798.8 166.4 L786.7 168.9 L774.9 172.2 L763.2 176.2 L751.8 180.7 L740.4 185.5 L729.2 190.5 L718.0 195.6 L706.7 200.6 L695.4 205.5 L684.1 210.2 L672.5 214.5 L660.8 218.4 L648.9 221.5 L636.8 223.7 L624.6 224.8 L612.3 224.7 L600.0 223.4 L588.0 221.0 L576.1 217.8 L564.3 214.0 L552.8 209.8 L541.4 205.2 L530.0 200.3 L518.8 195.4 L507.5 190.5 L496.2 185.6 L484.8 181.0 L473.3 176.6 L461.6 172.7 L449.7 169.4 L437.7 166.9 L425.5 165.4 L413.2 164.8 L400.8 164.8 L388.5 165.1 L376.3 165.8 L364.0 166.9 L351.8 168.3 L339.6 170.1 L327.4 172.2 L315.4 174.7 L303.4 177.6 L291.5 180.8 L279.8 184.4 L268.1 188.3 L256.6 192.7 L245.2 197.5 L234.1 202.7 L223.1 208.3 L212.4 214.4 L201.9 220.8 L191.7 227.7 L181.6 234.8 L171.8 242.2 L162.2 249.8 L152.7 257.8 L143.5 265.9 L134.5 274.3 L125.8 283.0 L117.3 291.9 L109.1 301.1 L101.2 310.5 L93.7 320.3 L86.6 330.4 L80.0 340.8 L74.0 351.5 L68.9 362.7 L65.0 374.4 L62.4 386.4 L61.1 398.6 L60.7 410.9 L61.3 423.2 L62.4 435.5 L64.0 447.7 L65.9 459.9 L67.9 472.0 L69.9 484.2 L71.8 496.3 L73.4 508.5 L74.5 520.8 L75.0 533.1 L74.7 545.4 L73.8 557.7 L72.4 569.9 L70.6 582.1 L68.6 594.2 L66.4 606.4 L64.2 618.5 L62.0 630.6 L60.0 642.7 L58.1 654.9 L56.6 667.1 L55.6 679.4 L55.3 691.7 L56.2 704.0 L58.7 716.0 L63.3 727.4 L69.3 738.2 L76.7 748.0 L85.3 756.8 L94.8 764.6 L105.1 771.4 L116.0 777.1 L127.4 781.7 L139.1 785.3 L151.2 787.9 L163.4 789.5 L175.7 790.0 L187.9 789.2 L200.1 787.3 L212.1 784.7 L224.0 781.4 L235.8 777.8 L247.4 773.9 L259.1 769.8 L270.6 765.6 L282.2 761.3 L293.7 757.0 L305.2 752.7 L316.8 748.5 L328.5 744.5 L340.2 740.7 L352.0 737.2 L363.9 734.0 L375.8 730.8 L387.6 727.5 L399.4 724.1 L411.3 720.6 L423.1 717.1 L434.9 713.7 L446.7 710.3 L458.6 707.1 L470.5 704.0 L482.5 701.1 L494.5 698.4 L506.6 696.0 L518.7 693.9 L530.9 692.2 L543.2 691.0 L555.4 690.2 L567.8 690.1 L580.0 690.7 L592.3 692.1 L604.4 694.1 L616.5 696.5 L628.5 699.2 L640.5 702.2 L652.4 705.3 L664.3 708.5 L676.1 711.7 L688.0 714.9 L700.0 718.0 L712.0 720.7 L724.0 723.1 L736.2 724.9 L748.5 725.6 L760.8 724.9 L772.8 722.3 L784.4 718.3 L795.4 712.7 L805.4 705.6 L814.4 697.1 L822.1 687.6 L828.7 677.2 L834.2 666.1 L838.5 654.6 L841.6 642.7 L842.7 630.5 L842.3 618.2 L841.0 605.9 L839.0 593.8 L836.4 581.7 L833.6 569.8 L830.4 557.9 L827.2 546.0 L823.8 534.1 L820.6 522.3 L817.6 510.3 L814.8 498.3 L812.1 486.3 L809.2 474.4 L805.7 462.5 L801.5 451.0 L796.2 439.9 L789.3 429.7 L780.8 420.8 L771.0 413.4 L760.3 407.3 L749.1 402.2 L737.6 397.8 L725.9 394.1 L714.0 391.0 L701.9 388.4 L689.8 386.5 L677.5 385.3 L665.2 384.9 L653.0 385.9 L641.2 389.4 L630.1 394.8 L619.7 401.3 L609.5 408.3 L599.3 415.1 L588.7 421.4 L577.5 426.4 L565.6 429.5 L553.3 429.8 L541.2 427.9 L529.3 424.6 L517.7 420.4 L506.3 415.9 L494.9 411.1 L483.5 406.4 L472.1 402.0 L460.4 398.1 L448.4 395.3 L436.1 394.4 L424.0 396.5 L412.5 400.8 L401.8 406.8 L391.7 413.9 L382.5 422.0 L374.0 430.9 L366.2 440.4 L359.3 450.7 L353.5 461.5 L349.1 473.0 L346.5 485.0 L345.4 497.2 L345.5 509.6 L346.5 521.8 L348.4 534.0 L351.1 546.0 L354.6 557.8 L359.2 569.2 L365.0 580.0 L372.5 589.8 L381.2 598.5 L391.0 606.0 L401.5 612.4 L412.6 617.7 L424.3 621.6 L436.3 624.2 L448.6 625.0 L460.8 623.6 L472.6 620.1 L484.1 615.6 L495.2 610.5 L506.2 605.0 L517.1 599.1 L527.8 593.1 L538.5 586.9 L549.1 580.8 L560.0 575.0" fill="none" stroke="#56626B" stroke-width="5" stroke-dasharray="0.1 18" stroke-linecap="round"/>
+<g mask="url(#litmask)"><path d="M110.0 890.0 L121.9 893.3 L133.6 897.1 L145.3 900.9 L157.0 904.8 L168.7 908.6 L180.4 912.3 L192.2 915.9 L204.0 919.3 L215.9 922.5 L227.9 925.4 L239.9 928.1 L252.0 930.5 L264.1 932.4 L276.4 933.9 L288.6 934.8 L300.9 935.0 L313.2 934.2 L325.4 932.6 L337.5 930.4 L349.5 927.7 L361.4 924.5 L373.2 921.0 L385.0 917.3 L396.7 913.5 L408.4 909.6 L420.1 905.7 L431.8 902.0 L443.6 898.4 L455.4 895.0 L467.3 892.0 L479.4 889.4 L491.5 887.3 L503.7 885.8 L516.0 885.1 L528.3 885.3 L540.6 886.2 L552.8 888.0 L564.9 890.3 L576.8 893.2 L588.7 896.4 L600.5 900.0 L612.2 903.8 L623.9 907.6 L635.6 911.6 L647.2 915.5 L659.0 919.3 L670.7 922.9 L682.6 926.2 L694.5 929.1 L706.6 931.6 L718.8 933.5 L731.0 934.6 L743.3 935.0 L755.6 934.9 L767.9 934.5 L780.2 933.8 L792.5 932.9 L804.8 931.7 L817.0 930.3 L829.2 928.6 L841.4 926.7 L853.5 924.5 L865.6 922.1 L877.6 919.4 L889.5 916.4 L901.4 913.1 L913.2 909.5 L924.8 905.5 L936.3 901.1 L947.6 896.2 L958.6 890.7 L969.3 884.6 L979.5 877.8 L989.4 870.4 L998.8 862.5 L1007.7 853.9 L1016.0 844.9 L1023.8 835.4 L1031.0 825.4 L1037.6 815.0 L1043.5 804.2 L1048.8 793.1 L1053.4 781.7 L1057.3 770.0 L1060.4 758.1 L1062.1 745.9 L1062.3 733.6 L1061.4 721.3 L1059.7 709.1 L1057.3 697.0 L1054.6 685.1 L1051.6 673.1 L1048.5 661.2 L1045.4 649.3 L1042.4 637.3 L1039.8 625.3 L1037.6 613.2 L1035.9 601.0 L1035.0 588.7 L1035.2 576.4 L1036.3 564.1 L1038.2 552.0 L1040.7 539.9 L1043.7 528.0 L1047.0 516.1 L1050.5 504.3 L1054.1 492.6 L1057.7 480.8 L1061.1 468.9 L1064.2 457.0 L1066.9 445.0 L1069.0 432.9 L1070.2 420.6 L1070.5 408.3 L1069.5 396.1 L1067.9 383.9 L1065.8 371.7 L1063.2 359.7 L1060.2 347.8 L1056.6 336.0 L1052.6 324.3 L1048.2 312.8 L1043.2 301.6 L1037.7 290.6 L1031.6 279.9 L1025.0 269.5 L1017.7 259.6 L1009.8 250.1 L1001.3 241.3 L992.1 233.0 L982.5 225.4 L972.5 218.2 L962.2 211.5 L951.6 205.2 L940.7 199.4 L929.7 193.9 L918.5 188.9 L907.0 184.3 L895.5 180.1 L883.7 176.3 L871.9 173.0 L859.9 170.2 L847.8 167.9 L835.6 166.3 L823.3 165.2 L811.0 165.1 L798.8 166.4 L786.7 168.9 L774.9 172.2 L763.2 176.2 L751.8 180.7 L740.4 185.5 L729.2 190.5 L718.0 195.6 L706.7 200.6 L695.4 205.5 L684.1 210.2 L672.5 214.5 L660.8 218.4 L648.9 221.5 L636.8 223.7 L624.6 224.8 L612.3 224.7 L600.0 223.4 L588.0 221.0 L576.1 217.8 L564.3 214.0 L552.8 209.8 L541.4 205.2 L530.0 200.3 L518.8 195.4 L507.5 190.5 L496.2 185.6 L484.8 181.0 L473.3 176.6 L461.6 172.7 L449.7 169.4 L437.7 166.9 L425.5 165.4 L413.2 164.8 L400.8 164.8 L388.5 165.1 L376.3 165.8 L364.0 166.9 L351.8 168.3 L339.6 170.1 L327.4 172.2 L315.4 174.7 L303.4 177.6 L291.5 180.8 L279.8 184.4 L268.1 188.3 L256.6 192.7 L245.2 197.5 L234.1 202.7 L223.1 208.3 L212.4 214.4 L201.9 220.8 L191.7 227.7 L181.6 234.8 L171.8 242.2 L162.2 249.8 L152.7 257.8 L143.5 265.9 L134.5 274.3 L125.8 283.0 L117.3 291.9 L109.1 301.1 L101.2 310.5 L93.7 320.3 L86.6 330.4 L80.0 340.8 L74.0 351.5 L68.9 362.7 L65.0 374.4 L62.4 386.4 L61.1 398.6 L60.7 410.9 L61.3 423.2 L62.4 435.5 L64.0 447.7 L65.9 459.9 L67.9 472.0 L69.9 484.2 L71.8 496.3 L73.4 508.5 L74.5 520.8 L75.0 533.1 L74.7 545.4 L73.8 557.7 L72.4 569.9 L70.6 582.1 L68.6 594.2 L66.4 606.4 L64.2 618.5 L62.0 630.6 L60.0 642.7 L58.1 654.9 L56.6 667.1 L55.6 679.4 L55.3 691.7 L56.2 704.0 L58.7 716.0 L63.3 727.4 L69.3 738.2 L76.7 748.0 L85.3 756.8 L94.8 764.6 L105.1 771.4 L116.0 777.1 L127.4 781.7 L139.1 785.3 L151.2 787.9 L163.4 789.5 L175.7 790.0 L187.9 789.2 L200.1 787.3 L212.1 784.7 L224.0 781.4 L235.8 777.8 L247.4 773.9 L259.1 769.8 L270.6 765.6 L282.2 761.3 L293.7 757.0 L305.2 752.7 L316.8 748.5 L328.5 744.5 L340.2 740.7 L352.0 737.2 L363.9 734.0 L375.8 730.8 L387.6 727.5 L399.4 724.1 L411.3 720.6 L423.1 717.1 L434.9 713.7 L446.7 710.3 L458.6 707.1 L470.5 704.0 L482.5 701.1 L494.5 698.4 L506.6 696.0 L518.7 693.9 L530.9 692.2 L543.2 691.0 L555.4 690.2 L567.8 690.1 L580.0 690.7 L592.3 692.1 L604.4 694.1 L616.5 696.5 L628.5 699.2 L640.5 702.2 L652.4 705.3 L664.3 708.5 L676.1 711.7 L688.0 714.9 L700.0 718.0 L712.0 720.7 L724.0 723.1 L736.2 724.9 L748.5 725.6 L760.8 724.9 L772.8 722.3 L784.4 718.3 L795.4 712.7 L805.4 705.6 L814.4 697.1 L822.1 687.6 L828.7 677.2 L834.2 666.1 L838.5 654.6 L841.6 642.7 L842.7 630.5 L842.3 618.2 L841.0 605.9 L839.0 593.8 L836.4 581.7 L833.6 569.8 L830.4 557.9 L827.2 546.0 L823.8 534.1 L820.6 522.3 L817.6 510.3 L814.8 498.3 L812.1 486.3 L809.2 474.4 L805.7 462.5 L801.5 451.0 L796.2 439.9 L789.3 429.7 L780.8 420.8 L771.0 413.4 L760.3 407.3 L749.1 402.2 L737.6 397.8 L725.9 394.1 L714.0 391.0 L701.9 388.4 L689.8 386.5 L677.5 385.3 L665.2 384.9 L653.0 385.9 L641.2 389.4 L630.1 394.8 L619.7 401.3 L609.5 408.3 L599.3 415.1 L588.7 421.4 L577.5 426.4 L565.6 429.5 L553.3 429.8 L541.2 427.9 L529.3 424.6 L517.7 420.4 L506.3 415.9 L494.9 411.1 L483.5 406.4 L472.1 402.0 L460.4 398.1 L448.4 395.3 L436.1 394.4 L424.0 396.5 L412.5 400.8 L401.8 406.8 L391.7 413.9 L382.5 422.0 L374.0 430.9 L366.2 440.4 L359.3 450.7 L353.5 461.5 L349.1 473.0 L346.5 485.0 L345.4 497.2 L345.5 509.6 L346.5 521.8 L348.4 534.0 L351.1 546.0 L354.6 557.8 L359.2 569.2 L365.0 580.0 L372.5 589.8 L381.2 598.5 L391.0 606.0 L401.5 612.4 L412.6 617.7 L424.3 621.6 L436.3 624.2 L448.6 625.0 L460.8 623.6 L472.6 620.1 L484.1 615.6 L495.2 610.5 L506.2 605.0 L517.1 599.1 L527.8 593.1 L538.5 586.9 L549.1 580.8 L560.0 575.0" fill="none" stroke="#A8B93A" stroke-width="16" stroke-dasharray="0.1 18" stroke-linecap="round" filter="url(#glow)" opacity="0.8"/><path d="M110.0 890.0 L121.9 893.3 L133.6 897.1 L145.3 900.9 L157.0 904.8 L168.7 908.6 L180.4 912.3 L192.2 915.9 L204.0 919.3 L215.9 922.5 L227.9 925.4 L239.9 928.1 L252.0 930.5 L264.1 932.4 L276.4 933.9 L288.6 934.8 L300.9 935.0 L313.2 934.2 L325.4 932.6 L337.5 930.4 L349.5 927.7 L361.4 924.5 L373.2 921.0 L385.0 917.3 L396.7 913.5 L408.4 909.6 L420.1 905.7 L431.8 902.0 L443.6 898.4 L455.4 895.0 L467.3 892.0 L479.4 889.4 L491.5 887.3 L503.7 885.8 L516.0 885.1 L528.3 885.3 L540.6 886.2 L552.8 888.0 L564.9 890.3 L576.8 893.2 L588.7 896.4 L600.5 900.0 L612.2 903.8 L623.9 907.6 L635.6 911.6 L647.2 915.5 L659.0 919.3 L670.7 922.9 L682.6 926.2 L694.5 929.1 L706.6 931.6 L718.8 933.5 L731.0 934.6 L743.3 935.0 L755.6 934.9 L767.9 934.5 L780.2 933.8 L792.5 932.9 L804.8 931.7 L817.0 930.3 L829.2 928.6 L841.4 926.7 L853.5 924.5 L865.6 922.1 L877.6 919.4 L889.5 916.4 L901.4 913.1 L913.2 909.5 L924.8 905.5 L936.3 901.1 L947.6 896.2 L958.6 890.7 L969.3 884.6 L979.5 877.8 L989.4 870.4 L998.8 862.5 L1007.7 853.9 L1016.0 844.9 L1023.8 835.4 L1031.0 825.4 L1037.6 815.0 L1043.5 804.2 L1048.8 793.1 L1053.4 781.7 L1057.3 770.0 L1060.4 758.1 L1062.1 745.9 L1062.3 733.6 L1061.4 721.3 L1059.7 709.1 L1057.3 697.0 L1054.6 685.1 L1051.6 673.1 L1048.5 661.2 L1045.4 649.3 L1042.4 637.3 L1039.8 625.3 L1037.6 613.2 L1035.9 601.0 L1035.0 588.7 L1035.2 576.4 L1036.3 564.1 L1038.2 552.0 L1040.7 539.9 L1043.7 528.0 L1047.0 516.1 L1050.5 504.3 L1054.1 492.6 L1057.7 480.8 L1061.1 468.9 L1064.2 457.0 L1066.9 445.0 L1069.0 432.9 L1070.2 420.6 L1070.5 408.3 L1069.5 396.1 L1067.9 383.9 L1065.8 371.7 L1063.2 359.7 L1060.2 347.8 L1056.6 336.0 L1052.6 324.3 L1048.2 312.8 L1043.2 301.6 L1037.7 290.6 L1031.6 279.9 L1025.0 269.5 L1017.7 259.6 L1009.8 250.1 L1001.3 241.3 L992.1 233.0 L982.5 225.4 L972.5 218.2 L962.2 211.5 L951.6 205.2 L940.7 199.4 L929.7 193.9 L918.5 188.9 L907.0 184.3 L895.5 180.1 L883.7 176.3 L871.9 173.0 L859.9 170.2 L847.8 167.9 L835.6 166.3 L823.3 165.2 L811.0 165.1 L798.8 166.4 L786.7 168.9 L774.9 172.2 L763.2 176.2 L751.8 180.7 L740.4 185.5 L729.2 190.5 L718.0 195.6 L706.7 200.6 L695.4 205.5 L684.1 210.2 L672.5 214.5 L660.8 218.4 L648.9 221.5 L636.8 223.7 L624.6 224.8 L612.3 224.7 L600.0 223.4 L588.0 221.0 L576.1 217.8 L564.3 214.0 L552.8 209.8 L541.4 205.2 L530.0 200.3 L518.8 195.4 L507.5 190.5 L496.2 185.6 L484.8 181.0 L473.3 176.6 L461.6 172.7 L449.7 169.4 L437.7 166.9 L425.5 165.4 L413.2 164.8 L400.8 164.8 L388.5 165.1 L376.3 165.8 L364.0 166.9 L351.8 168.3 L339.6 170.1 L327.4 172.2 L315.4 174.7 L303.4 177.6 L291.5 180.8 L279.8 184.4 L268.1 188.3 L256.6 192.7 L245.2 197.5 L234.1 202.7 L223.1 208.3 L212.4 214.4 L201.9 220.8 L191.7 227.7 L181.6 234.8 L171.8 242.2 L162.2 249.8 L152.7 257.8 L143.5 265.9 L134.5 274.3 L125.8 283.0 L117.3 291.9 L109.1 301.1 L101.2 310.5 L93.7 320.3 L86.6 330.4 L80.0 340.8 L74.0 351.5 L68.9 362.7 L65.0 374.4 L62.4 386.4 L61.1 398.6 L60.7 410.9 L61.3 423.2 L62.4 435.5 L64.0 447.7 L65.9 459.9 L67.9 472.0 L69.9 484.2 L71.8 496.3 L73.4 508.5 L74.5 520.8 L75.0 533.1 L74.7 545.4 L73.8 557.7 L72.4 569.9 L70.6 582.1 L68.6 594.2 L66.4 606.4 L64.2 618.5 L62.0 630.6 L60.0 642.7 L58.1 654.9 L56.6 667.1 L55.6 679.4 L55.3 691.7 L56.2 704.0 L58.7 716.0 L63.3 727.4 L69.3 738.2 L76.7 748.0 L85.3 756.8 L94.8 764.6 L105.1 771.4 L116.0 777.1 L127.4 781.7 L139.1 785.3 L151.2 787.9 L163.4 789.5 L175.7 790.0 L187.9 789.2 L200.1 787.3 L212.1 784.7 L224.0 781.4 L235.8 777.8 L247.4 773.9 L259.1 769.8 L270.6 765.6 L282.2 761.3 L293.7 757.0 L305.2 752.7 L316.8 748.5 L328.5 744.5 L340.2 740.7 L352.0 737.2 L363.9 734.0 L375.8 730.8 L387.6 727.5 L399.4 724.1 L411.3 720.6 L423.1 717.1 L434.9 713.7 L446.7 710.3 L458.6 707.1 L470.5 704.0 L482.5 701.1 L494.5 698.4 L506.6 696.0 L518.7 693.9 L530.9 692.2 L543.2 691.0 L555.4 690.2 L567.8 690.1 L580.0 690.7 L592.3 692.1 L604.4 694.1 L616.5 696.5 L628.5 699.2 L640.5 702.2 L652.4 705.3 L664.3 708.5 L676.1 711.7 L688.0 714.9 L700.0 718.0 L712.0 720.7 L724.0 723.1 L736.2 724.9 L748.5 725.6 L760.8 724.9 L772.8 722.3 L784.4 718.3 L795.4 712.7 L805.4 705.6 L814.4 697.1 L822.1 687.6 L828.7 677.2 L834.2 666.1 L838.5 654.6 L841.6 642.7 L842.7 630.5 L842.3 618.2 L841.0 605.9 L839.0 593.8 L836.4 581.7 L833.6 569.8 L830.4 557.9 L827.2 546.0 L823.8 534.1 L820.6 522.3 L817.6 510.3 L814.8 498.3 L812.1 486.3 L809.2 474.4 L805.7 462.5 L801.5 451.0 L796.2 439.9 L789.3 429.7 L780.8 420.8 L771.0 413.4 L760.3 407.3 L749.1 402.2 L737.6 397.8 L725.9 394.1 L714.0 391.0 L701.9 388.4 L689.8 386.5 L677.5 385.3 L665.2 384.9 L653.0 385.9 L641.2 389.4 L630.1 394.8 L619.7 401.3 L609.5 408.3 L599.3 415.1 L588.7 421.4 L577.5 426.4 L565.6 429.5 L553.3 429.8 L541.2 427.9 L529.3 424.6 L517.7 420.4 L506.3 415.9 L494.9 411.1 L483.5 406.4 L472.1 402.0 L460.4 398.1 L448.4 395.3 L436.1 394.4 L424.0 396.5 L412.5 400.8 L401.8 406.8 L391.7 413.9 L382.5 422.0 L374.0 430.9 L366.2 440.4 L359.3 450.7 L353.5 461.5 L349.1 473.0 L346.5 485.0 L345.4 497.2 L345.5 509.6 L346.5 521.8 L348.4 534.0 L351.1 546.0 L354.6 557.8 L359.2 569.2 L365.0 580.0 L372.5 589.8 L381.2 598.5 L391.0 606.0 L401.5 612.4 L412.6 617.7 L424.3 621.6 L436.3 624.2 L448.6 625.0 L460.8 623.6 L472.6 620.1 L484.1 615.6 L495.2 610.5 L506.2 605.0 L517.1 599.1 L527.8 593.1 L538.5 586.9 L549.1 580.8 L560.0 575.0" fill="none" stroke="#A8B93A" stroke-width="7" stroke-dasharray="0.1 18" stroke-linecap="round"/></g></g>
+<g id="fork"><path class="rt" data-r="A" d="M771.0 413.4 L768.0 410.9 L765.1 408.0 L762.3 404.9 L759.4 401.7 L756.4 398.4 L753.6 395.1 L750.4 391.6 L747.2 388.1 L744.3 384.8 L740.8 381.4 L737.7 378.2 L734.1 374.9 L730.9 371.9 L727.0 368.9 L723.0 366.1 L719.5 363.6 L715.3 361.2 L711.7 359.1 L707.2 357.2 L703.5 355.7 L698.9 354.3 L694.1 353.3 L690.2 352.7 L685.3 352.3 L681.4 352.3 L676.4 352.7 L671.3 353.4 L667.4 354.5 L662.3 355.9 L656.3 357.9 L652.7 360.2 L646.7 363.4 L641.5 367.1 L637.1 371.2 L634.5 375.2 L631.2 379.8 L628.5 384.6 L626.6 389.2 L624.7 394.1 L623.1 399.1 L621.8 404.0 L620.4 409.0 L619.2 414.0 L617.9 419.0 L616.6 423.9 L615.0 428.9 L613.1 434.0 L611.5 438.7 L608.8 443.6 L605.6 448.6 L603.4 452.7 L599.1 457.3 L593.9 461.8 L587.8 465.9 L584.5 468.5 L577.3 471.6 L569.2 474.0 L565.4 475.1 L556.6 475.8 L548.2 475.6 L544.4 475.0 L537.1 473.4 L533.4 471.9 L527.1 469.4 L521.7 466.5 L518.5 463.8 L513.9 460.4 L510.9 457.2 L507.2 453.3 L504.4 449.6 L501.2 445.4 L498.7 441.3 L496.0 436.9 L493.6 432.4 L491.2 427.9 L488.9 423.3 L486.6 418.7 L484.4 414.1 L482.1 409.5 L479.7 404.9 L477.3 400.4 L474.6 395.9 L472.0 391.6 L468.9 387.4 L466.0 383.4 L462.2 379.5 L459.1 376.1 L454.4 372.7 L448.9 369.7 L445.2 367.3 L438.6 365.4 L430.9 364.2 L426.9 363.5 L419.4 364.1 L413.0 365.2 L406.9 366.8 L403.2 368.2 L397.7 370.8 L392.6 373.8 L389.5 376.2 L385.0 379.9 L381.0 383.8 L378.5 387.1 L375.2 391.5 L372.2 395.9 L370.4 399.8 L368.0 404.5 L365.9 409.3 L364.6 413.5 L363.0 418.3 L361.6 423.1 L360.7 427.4 L359.6 432.1 L358.9 436.4 L358.0 441.0 L357.2 445.4 L356.4 449.7 L355.7 453.7 L354.7 457.7 L353.5 461.5" fill="none" stroke="#E0B04A" stroke-width="5" stroke-dasharray="0.1 12" stroke-linecap="round"/><path class="rt" data-r="B" d="M771.0 413.4 L767.7 411.4 L764.3 409.4 L760.9 407.6 L757.3 405.9 L753.8 404.2 L750.3 402.6 L746.6 401.2 L743.0 399.7 L739.4 398.4 L735.7 397.1 L732.0 395.9 L728.2 394.8 L724.5 393.7 L720.7 392.6 L717.0 391.7 L713.2 390.8 L709.4 389.9 L705.5 389.1 L701.7 388.4 L697.9 387.7 L694.0 387.1 L690.2 386.6 L686.3 386.1 L682.4 385.7 L678.5 385.4 L674.6 385.1 L670.7 385.0 L666.8 384.9 L663.0 384.9 L659.1 385.1 L655.2 385.5 L651.3 386.2 L647.6 387.2 L643.9 388.3 L640.2 389.8 L636.7 391.4 L633.2 393.1 L629.8 395.0 L626.4 397.0 L623.1 399.1 L619.9 401.2 L616.6 403.4 L613.4 405.6 L610.2 407.8 L607.0 410.0 L603.8 412.2 L600.5 414.4 L597.2 416.5 L593.9 418.5 L590.5 420.4 L587.1 422.3 L583.6 423.9 L580.0 425.5 L576.3 426.8 L572.6 427.9 L568.8 428.8 L565.0 429.5 L561.1 429.9 L557.2 430.0 L553.3 429.8 L549.4 429.4 L545.6 428.8 L541.8 428.1 L538.0 427.1 L534.2 426.1 L530.5 424.9 L526.8 423.7 L523.1 422.4 L519.4 421.1 L515.8 419.7 L512.2 418.3 L508.6 416.8 L505.0 415.3 L501.4 413.8 L497.8 412.3 L494.2 410.8 L490.6 409.3 L487.0 407.8 L483.4 406.3 L479.7 404.9 L476.1 403.5 L472.4 402.1 L468.8 400.8 L465.1 399.6 L461.4 398.4 L457.6 397.4 L453.8 396.4 L450.0 395.6 L446.2 395.0 L442.3 394.5 L438.4 394.4 L434.5 394.5 L430.6 394.9 L426.8 395.7 L423.1 396.8 L419.4 398.0 L415.7 399.4 L412.2 401.0 L408.7 402.7 L405.3 404.6 L401.9 406.7 L398.7 408.8 L395.5 411.0 L392.4 413.4 L389.3 415.8 L386.4 418.4 L383.5 421.0 L380.7 423.7 L378.0 426.5 L375.3 429.3 L372.7 432.2 L370.2 435.3 L367.8 438.3 L365.5 441.4 L363.2 444.6 L361.1 447.9 L359.0 451.2 L357.1 454.6 L355.3 458.0 L353.5 461.5" fill="none" stroke="#E0B04A" stroke-width="5" stroke-dasharray="0.1 12" stroke-linecap="round"/>
+<path class="rhit" data-r="A" d="M771.0 413.4 L768.0 410.9 L765.1 408.0 L762.3 404.9 L759.4 401.7 L756.4 398.4 L753.6 395.1 L750.4 391.6 L747.2 388.1 L744.3 384.8 L740.8 381.4 L737.7 378.2 L734.1 374.9 L730.9 371.9 L727.0 368.9 L723.0 366.1 L719.5 363.6 L715.3 361.2 L711.7 359.1 L707.2 357.2 L703.5 355.7 L698.9 354.3 L694.1 353.3 L690.2 352.7 L685.3 352.3 L681.4 352.3 L676.4 352.7 L671.3 353.4 L667.4 354.5 L662.3 355.9 L656.3 357.9 L652.7 360.2 L646.7 363.4 L641.5 367.1 L637.1 371.2 L634.5 375.2 L631.2 379.8 L628.5 384.6 L626.6 389.2 L624.7 394.1 L623.1 399.1 L621.8 404.0 L620.4 409.0 L619.2 414.0 L617.9 419.0 L616.6 423.9 L615.0 428.9 L613.1 434.0 L611.5 438.7 L608.8 443.6 L605.6 448.6 L603.4 452.7 L599.1 457.3 L593.9 461.8 L587.8 465.9 L584.5 468.5 L577.3 471.6 L569.2 474.0 L565.4 475.1 L556.6 475.8 L548.2 475.6 L544.4 475.0 L537.1 473.4 L533.4 471.9 L527.1 469.4 L521.7 466.5 L518.5 463.8 L513.9 460.4 L510.9 457.2 L507.2 453.3 L504.4 449.6 L501.2 445.4 L498.7 441.3 L496.0 436.9 L493.6 432.4 L491.2 427.9 L488.9 423.3 L486.6 418.7 L484.4 414.1 L482.1 409.5 L479.7 404.9 L477.3 400.4 L474.6 395.9 L472.0 391.6 L468.9 387.4 L466.0 383.4 L462.2 379.5 L459.1 376.1 L454.4 372.7 L448.9 369.7 L445.2 367.3 L438.6 365.4 L430.9 364.2 L426.9 363.5 L419.4 364.1 L413.0 365.2 L406.9 366.8 L403.2 368.2 L397.7 370.8 L392.6 373.8 L389.5 376.2 L385.0 379.9 L381.0 383.8 L378.5 387.1 L375.2 391.5 L372.2 395.9 L370.4 399.8 L368.0 404.5 L365.9 409.3 L364.6 413.5 L363.0 418.3 L361.6 423.1 L360.7 427.4 L359.6 432.1 L358.9 436.4 L358.0 441.0 L357.2 445.4 L356.4 449.7 L355.7 453.7 L354.7 457.7 L353.5 461.5" fill="none" stroke="transparent" stroke-width="30"/><path class="rhit" data-r="B" d="M771.0 413.4 L767.7 411.4 L764.3 409.4 L760.9 407.6 L757.3 405.9 L753.8 404.2 L750.3 402.6 L746.6 401.2 L743.0 399.7 L739.4 398.4 L735.7 397.1 L732.0 395.9 L728.2 394.8 L724.5 393.7 L720.7 392.6 L717.0 391.7 L713.2 390.8 L709.4 389.9 L705.5 389.1 L701.7 388.4 L697.9 387.7 L694.0 387.1 L690.2 386.6 L686.3 386.1 L682.4 385.7 L678.5 385.4 L674.6 385.1 L670.7 385.0 L666.8 384.9 L663.0 384.9 L659.1 385.1 L655.2 385.5 L651.3 386.2 L647.6 387.2 L643.9 388.3 L640.2 389.8 L636.7 391.4 L633.2 393.1 L629.8 395.0 L626.4 397.0 L623.1 399.1 L619.9 401.2 L616.6 403.4 L613.4 405.6 L610.2 407.8 L607.0 410.0 L603.8 412.2 L600.5 414.4 L597.2 416.5 L593.9 418.5 L590.5 420.4 L587.1 422.3 L583.6 423.9 L580.0 425.5 L576.3 426.8 L572.6 427.9 L568.8 428.8 L565.0 429.5 L561.1 429.9 L557.2 430.0 L553.3 429.8 L549.4 429.4 L545.6 428.8 L541.8 428.1 L538.0 427.1 L534.2 426.1 L530.5 424.9 L526.8 423.7 L523.1 422.4 L519.4 421.1 L515.8 419.7 L512.2 418.3 L508.6 416.8 L505.0 415.3 L501.4 413.8 L497.8 412.3 L494.2 410.8 L490.6 409.3 L487.0 407.8 L483.4 406.3 L479.7 404.9 L476.1 403.5 L472.4 402.1 L468.8 400.8 L465.1 399.6 L461.4 398.4 L457.6 397.4 L453.8 396.4 L450.0 395.6 L446.2 395.0 L442.3 394.5 L438.4 394.4 L434.5 394.5 L430.6 394.9 L426.8 395.7 L423.1 396.8 L419.4 398.0 L415.7 399.4 L412.2 401.0 L408.7 402.7 L405.3 404.6 L401.9 406.7 L398.7 408.8 L395.5 411.0 L392.4 413.4 L389.3 415.8 L386.4 418.4 L383.5 421.0 L380.7 423.7 L378.0 426.5 L375.3 429.3 L372.7 432.2 L370.2 435.3 L367.8 438.3 L365.5 441.4 L363.2 444.6 L361.1 447.9 L359.0 451.2 L357.1 454.6 L355.3 458.0 L353.5 461.5" fill="none" stroke="transparent" stroke-width="30"/>
+<text class="fl" data-r="A" x="495.6" y="499.5" font-size="15" font-weight="700" fill="#E0B04A" text-anchor="middle">A · first-timers</text><text class="fl" data-r="B" x="565.6" y="337.5" font-size="15" font-weight="700" fill="#E0B04A" text-anchor="middle">B · knows the station, not the route</text></g>
+<g class="stop" id="s1" data-i="1" data-status="est">
+<g class="panel"><line x1="252.0" y1="930.5" x2="323.4" y2="887.4" stroke="#A8B93A" stroke-width="2" opacity="0.7"/><rect x="228.4" y="833.4" width="190" height="54" rx="10" fill="#1E272D" stroke="#A8B93A" stroke-width="1.5"/><text x="323.4" y="856.4" font-size="16" font-weight="700" fill="#F2F4F5" text-anchor="middle">Departure</text><text x="323.4" y="876.4" font-size="12.5" fill="#9AA5AC" text-anchor="middle">Research problem</text></g>
+<g class="badge"><circle cx="252.0" cy="930.5" r="26" fill="#A8B93A" stroke="#0B0D0E" stroke-width="4"/><text x="252.0" y="937.5" font-size="21" font-weight="800" fill="#0B0D0E" text-anchor="middle">1</text></g>
+<circle class="hit" cx="252.0" cy="930.5" r="40" fill="transparent"/></g>
+<g class="stop" id="s2" data-i="2" data-status="pend">
+<g class="panel"><line x1="580.4" y1="826.2" x2="605.2" y2="751.2" stroke="#E07A5F" stroke-width="2" opacity="0.7"/><rect x="510.2" y="697.2" width="190" height="54" rx="10" fill="#1E272D" stroke="#E07A5F" stroke-width="1.5"/><text x="605.2" y="720.2" font-size="16" font-weight="700" fill="#F2F4F5" text-anchor="middle">Research risks</text><text x="605.2" y="740.2" font-size="12.5" fill="#9AA5AC" text-anchor="middle">dead end · return to start</text></g>
+<g class="badge"><circle cx="580.4" cy="826.2" r="12" fill="#E07A5F"/><path d="M575.4 821.2 l10 10 m0 -10 l-10 10" stroke="#0B0D0E" stroke-width="2.5" stroke-linecap="round"/></g>
+<circle class="hit" cx="580.4" cy="826.2" r="40" fill="transparent"/></g>
+<g class="stop" id="s3" data-i="3" data-status="est">
+<g class="panel"><line x1="924.8" y1="905.5" x2="867.7" y2="856.6" stroke="#A8B93A" stroke-width="2" opacity="0.7"/><rect x="772.7" y="802.6" width="190" height="54" rx="10" fill="#1E272D" stroke="#A8B93A" stroke-width="1.5"/><text x="867.7" y="825.6" font-size="16" font-weight="700" fill="#F2F4F5" text-anchor="middle">Objectives</text><text x="867.7" y="845.6" font-size="12.5" fill="#9AA5AC" text-anchor="middle">One general, three specific</text></g>
+<g class="badge"><circle cx="924.8" cy="905.5" r="16" fill="#0B0D0E" stroke="#A8B93A" stroke-width="4"/><circle cx="924.8" cy="905.5" r="8" fill="#A8B93A"/></g>
+<circle class="hit" cx="924.8" cy="905.5" r="40" fill="transparent"/></g>
+<g class="stop" id="s4" data-i="4" data-status="est">
+<g class="panel"><line x1="1048.8" y1="793.1" x2="940.7" y2="751.5" stroke="#A8B93A" stroke-width="2" opacity="0.7"/><rect x="845.7" y="697.5" width="190" height="54" rx="10" fill="#1E272D" stroke="#A8B93A" stroke-width="1.5"/><text x="940.7" y="720.5" font-size="16" font-weight="700" fill="#F2F4F5" text-anchor="middle">Discovery</text><text x="940.7" y="740.5" font-size="12.5" fill="#9AA5AC" text-anchor="middle">Five topics, eight sources</text></g>
+<g class="badge"><circle cx="1048.8" cy="793.1" r="26" fill="#A8B93A" stroke="#0B0D0E" stroke-width="4"/><text x="1048.8" y="800.1" font-size="21" font-weight="800" fill="#0B0D0E" text-anchor="middle">2</text></g>
+<circle class="hit" cx="1048.8" cy="793.1" r="40" fill="transparent"/></g>
+<g class="stop" id="s5" data-i="5" data-status="est">
+<g class="panel"><line x1="929.7" y1="193.9" x2="870.0" y2="240.8" stroke="#A8B93A" stroke-width="2" opacity="0.7"/><rect x="775.0" y="240.8" width="190" height="54" rx="10" fill="#1E272D" stroke="#A8B93A" stroke-width="1.5"/><text x="870.0" y="263.8" font-size="16" font-weight="700" fill="#F2F4F5" text-anchor="middle">Feedback</text><text x="870.0" y="283.8" font-size="12.5" fill="#9AA5AC" text-anchor="middle">Sources and objectives revised</text></g>
+<g class="badge"><circle cx="929.7" cy="193.9" r="16" fill="#0B0D0E" stroke="#A8B93A" stroke-width="4"/><circle cx="929.7" cy="193.9" r="8" fill="#A8B93A"/></g>
+<circle class="hit" cx="929.7" cy="193.9" r="40" fill="transparent"/></g>
+<g class="stop" id="s6" data-i="6" data-status="est">
+<g class="panel"><line x1="364.0" y1="166.9" x2="421.8" y2="215.3" stroke="#A8B93A" stroke-width="2" opacity="0.7"/><rect x="326.8" y="215.3" width="190" height="54" rx="10" fill="#1E272D" stroke="#A8B93A" stroke-width="1.5"/><text x="421.8" y="238.3" font-size="16" font-weight="700" fill="#F2F4F5" text-anchor="middle">Crossroads</text><text x="421.8" y="258.3" font-size="12.5" fill="#9AA5AC" text-anchor="middle">Gap and hypotheses</text></g>
+<g class="badge"><circle cx="364.0" cy="166.9" r="26" fill="#A8B93A" stroke="#0B0D0E" stroke-width="4"/><text x="364.0" y="173.9" font-size="21" font-weight="800" fill="#0B0D0E" text-anchor="middle">3</text></g>
+<circle class="hit" cx="364.0" cy="166.9" r="40" fill="transparent"/></g>
+<g class="stop" id="s7" data-i="7" data-status="pend">
+<g class="panel"><line x1="69.9" y1="484.2" x2="191.4" y2="468.9" stroke="#E07A5F" stroke-width="2" opacity="0.7"/><rect x="96.4" y="468.9" width="190" height="54" rx="10" fill="#1E272D" stroke="#E07A5F" stroke-width="1.5"/><text x="191.4" y="491.9" font-size="16" font-weight="700" fill="#F2F4F5" text-anchor="middle">Ethics and access</text><text x="191.4" y="511.9" font-size="12.5" fill="#9AA5AC" text-anchor="middle">Permissions, GDPR</text></g>
+<g class="badge"><circle cx="69.9" cy="484.2" r="16" fill="#0B0D0E" stroke="#E07A5F" stroke-width="4"/><circle cx="69.9" cy="484.2" r="8" fill="#E07A5F"/></g>
+<circle class="hit" cx="69.9" cy="484.2" r="40" fill="transparent"/></g>
+<g class="stop" id="s8" data-i="8" data-status="plan">
+<g class="panel"><line x1="235.8" y1="777.8" x2="318.2" y2="757.5" stroke="#E0B04A" stroke-width="2" opacity="0.7"/><rect x="223.2" y="703.5" width="190" height="54" rx="10" fill="#1E272D" stroke="#E0B04A" stroke-width="1.5"/><text x="318.2" y="726.5" font-size="16" font-weight="700" fill="#F2F4F5" text-anchor="middle">Expedition</text><text x="318.2" y="746.5" font-size="12.5" fill="#9AA5AC" text-anchor="middle">3 phases, 16 participants</text></g>
+<g class="badge"><circle cx="235.8" cy="777.8" r="26" fill="#E0B04A" stroke="#0B0D0E" stroke-width="4"/><text x="235.8" y="784.8" font-size="21" font-weight="800" fill="#0B0D0E" text-anchor="middle">4</text></g>
+<circle class="hit" cx="235.8" cy="777.8" r="40" fill="transparent"/></g>
+<g class="stop" id="s9" data-i="9" data-status="plan">
+<g class="panel"><line x1="827.2" y1="546.0" x2="702.2" y2="568.8" stroke="#E0B04A" stroke-width="2" opacity="0.7"/><rect x="607.2" y="514.8" width="190" height="54" rx="10" fill="#1E272D" stroke="#E0B04A" stroke-width="1.5"/><text x="702.2" y="537.8" font-size="16" font-weight="700" fill="#F2F4F5" text-anchor="middle">Two routes</text><text x="702.2" y="557.8" font-size="12.5" fill="#9AA5AC" text-anchor="middle">Profile A and Profile B</text></g>
+<g class="badge"><circle cx="827.2" cy="546.0" r="26" fill="#E0B04A" stroke="#0B0D0E" stroke-width="4"/><text x="827.2" y="553.0" font-size="21" font-weight="800" fill="#0B0D0E" text-anchor="middle">5</text></g>
+<circle class="hit" cx="827.2" cy="546.0" r="40" fill="transparent"/></g>
+<g class="stop" id="s10" data-i="10" data-status="exp">
+<g class="panel"><line x1="560.0" y1="575.0" x2="710.0" y2="623.0" stroke="#7C8891" stroke-width="2" opacity="0.7"/><rect x="615.0" y="596.0" width="190" height="54" rx="10" fill="#1E272D" stroke="#7C8891" stroke-width="1.5" stroke-dasharray="6 5"/><text x="710.0" y="619.0" font-size="16" font-weight="700" fill="#F2F4F5" text-anchor="middle">Destination</text><text x="710.0" y="639.0" font-size="12.5" fill="#9AA5AC" text-anchor="middle">Contributions, design ideas</text></g>
+<g class="badge"><circle cx="560.0" cy="575.0" r="30" fill="#7C8891" stroke="#0B0D0E" stroke-width="4"/><text x="560.0" y="582.0" font-size="21" font-weight="800" fill="#0B0D0E" text-anchor="middle">6</text></g>
+<circle class="hit" cx="560.0" cy="575.0" r="40" fill="transparent"/></g>
+<g id="here"><circle cx="332.3" cy="125.6" r="11" fill="#4C8DF6" stroke="#0B0D0E" stroke-width="3"/><circle cx="332.3" cy="125.6" r="11" fill="none" stroke="#4C8DF6" stroke-width="2"><animate attributeName="r" values="11;34" dur="2.2s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.9;0" dur="2.2s" repeatCount="indefinite"/></circle><text x="314.3" y="130.6" font-size="13" font-weight="700" fill="#4C8DF6" text-anchor="end">Research is here now</text></g>
+      <circle id="ring" r="40" fill="none" stroke="#fff" stroke-width="2.5" stroke-dasharray="7 6" opacity="0"/>
+      <circle id="trav" r="9" fill="#fff" stroke="#0B0D0E" stroke-width="3"/>
+    </svg>
+  </div>
+  <div id="top">
+    <div><h1>The Wayfinding Journey</h1><div id="sub">Embodied interaction and wayfinding in complex physical environments</div></div>
+    <div id="chips" role="group" aria-label="Show or hide stops by status"></div>
+  </div>
+  <div id="legend2"><b>Lit path</b> = ground covered<br>Dim path = still ahead<br>Dashed outline = expected</div>
+  <div id="mini"><svg id="minisvg" viewBox="0 40 1200 1000"><path d="M110 890 C141.7 897.5 231.7 935.8 300 935 C368.3 934.2 446.7 885.0 520 885 C593.3 885.0 666.7 934.2 740 935 C813.3 935.8 906.7 919.2 960 890 C1013.3 860.8 1047.5 811.7 1060 760 C1072.5 708.3 1033.3 640.0 1035 580 C1036.7 520.0 1075.8 456.7 1070 400 C1064.2 343.3 1041.7 279.2 1000 240 C958.3 200.8 883.3 167.5 820 165 C756.7 162.5 686.7 225.0 620 225 C553.3 225.0 486.7 167.5 420 165 C353.3 162.5 278.3 177.5 220 210 C161.7 242.5 94.2 305.0 70 360 C45.8 415.0 76.7 480.0 75 540 C73.3 600.0 44.2 678.3 60 720 C75.8 761.7 120.0 787.5 170 790 C220.0 792.5 295.0 751.7 360 735 C425.0 718.3 493.3 691.7 560 690 C626.7 688.3 713.3 731.7 760 725 C806.7 718.3 830.0 684.2 840 650 C850.0 615.8 830.0 558.3 820 520 C810.0 481.7 806.7 442.5 780 420 C753.3 397.5 696.7 383.3 660 385 C623.3 386.7 598.3 428.3 560 430 C521.7 431.7 465.0 388.3 430 395 C395.0 401.7 360.8 439.2 350 470 C339.2 500.8 348.3 554.2 365 580 C381.7 605.8 417.5 625.8 450 625 C482.5 624.2 541.7 583.3 560 575" fill="none" stroke="#3A464E" stroke-width="22" stroke-linecap="round"/><g id="minidots"></g><rect id="vp" fill="rgba(76,141,246,.14)" stroke="#4C8DF6" stroke-width="8"/></svg></div>
+  <div id="stepper" role="tablist" aria-label="Stops"></div>
+  <aside id="card" aria-live="polite"><div id="cardhead"><div><div class="ch" id="chap"></div><h2 id="ttl"></h2></div><span id="status"></span></div><div id="body"></div><div id="actions"></div></aside>
+  <div id="tip"></div><div id="toast" role="status"></div>
+</div>
+
+<script>
+/* ============ EDIT YOUR TEXT HERE ============
+   Every card on the map is one entry below. Change the words, keep the keys.
+   DRAFT = true shows an amber "Draft text" tag on each card; set it to false when you are happy. */
+const DRAFT = false;
+const CONTENT = [
+ { id:'overview', chap:'Overview', title:'Where my research stands', st:'est', status:'Map',
+   lede:'A map of my dissertation: how a research problem becomes a question, a literature, a gap, a method and a set of expectations.',
+   hWhat:'How to travel', what:'Travel from Departure to Destination, or click any stop on the map.',
+   hLearn:'Colours', learned:'Green is established. Amber is planned. Coral is a risk or still pending. Grey is what I expect to deliver. The chips at the top hide and show each kind.',
+   sources:[], more:null, start:true },
+ { id:'departure', chap:'Stop 1 · Research problem', title:'Departure', st:'est', status:'Established',
+   lede:'In complex places, people find their way with their whole body, not only by reading signs.',
+   hWhat:'The problem',
+   what:'Walking, turning, looking around, stopping and changing direction are part of how people orient themselves. Most research looks at the decisions people make or the routes they follow. Less is known about how bodily movement, perception and the features of a place shape those decisions, and how this differs between a newcomer and someone who knows the place but not the route.',
+   hLearn:'The question',
+   learned:'How does familiarity with a setting shape the way individuals use embodied engagement to orient themselves and make wayfinding decisions at decision points in complex physical environments?',
+   sources:['Montello & Sas (2006)'],
+   more:{h:'Sub-questions', t:'1 · Which cues do people unfamiliar with a setting (Profile A) and people familiar with the setting but not the route (Profile B) rely on at decision points? 2 · Where do they hesitate or go wrong, and how do they respond physically?'} },
+ { id:'deadends', chap:'Detour · Research risks', title:'Research risks', st:'pend', status:'Risk',
+   lede:'Some things could send the study back to the start, so the map sends you back to Departure.',
+   hWhat:'What could go wrong',
+   what:['Station authorities do not give access.','Too few people fit Profile A or Profile B.','Crowding and changes of level make observation hard.','Delays eat into the schedule.'],
+   hLearn:'How I plan for it',
+   learned:'A preliminary site visit and a pilot test the route and the profile criteria. If recruitment is hard, I settle for a minimum of six participants per profile. Permissions go in early.',
+   sources:[], more:null, dead:true },
+ { id:'objectives', chap:'Research objectives', title:'Objectives', st:'est', status:'Established',
+   lede:'One general objective and three specific ones.',
+   hWhat:'General objective',
+   what:'To investigate how familiarity shapes the way embodied engagement contributes to wayfinding behaviour at decision points in complex physical environments.',
+   hLearn:'Specific objectives',
+   learned:['Explore how people perceive, move through and respond to spatial information at decision points.','Compare Profile A and Profile B in how they use embodied engagement and cues.','Produce design considerations for embodied approaches that support orientation.'],
+   sources:[], more:null },
+ { id:'discovery', chap:'Stop 2 · State of the art', title:'Discovery', st:'est', status:'Established',
+   lede:'Five bodies of work frame the study, from basic wayfinding to observing real behaviour.',
+   hWhat:'What I read',
+   what:['Wayfinding, spatial cognition and decision points','Embodied interaction and embodied cognition','Familiarity and the cues people use','Habit and unfamiliar routes in familiar settings','Observation of wayfinding in real environments'],
+   hLearn:'What I found',
+   learned:'Familiar and unfamiliar people rely on different cues. In a railway station, familiar participants showed about 40% fewer confusion events at the key decision point (Kondyli & Bhatt, 2021). Choice points and changes of level make buildings harder to navigate (Hölscher et al., 2006).',
+   sources:['Montello & Sas (2006)','Clifton et al. (2016)','Hölscher et al. (2006)','Kondyli & Bhatt (2021)','Kattenbeck et al. (2025)','Harms et al. (2021)','Schmitt et al. (2019)','Sahoo & Schmidt (2020)'],
+   more:{h:'Where the framework comes from', t:'Montello & Sas (2006) separate wayfinding, which is planning and deciding, from locomotion, which is moving. Clifton et al. (2016) link bodily engagement to spatial cognition. Sahoo & Schmidt (2020) inform how I observe people in transit spaces.'} },
+ { id:'feedback', chap:'Feedback loop · 3 December', title:'Feedback', st:'est', status:'Revised',
+   lede:'Teacher feedback sent me back to the literature.',
+   hWhat:'What happened',
+   what:'The state of the art did not match the research topic, and seven objectives were too many.',
+   hLearn:'What I changed',
+   learned:'I replaced most of the earlier sources with work on familiarity, decision points and observation, keeping Montello & Sas (2006) and Clifton et al. (2016). The proposal now has three specific objectives. I have resent it and am waiting for feedback.',
+   sources:[], more:null },
+ { id:'crossroads', chap:'Stop 3 · Research gap and hypotheses', title:'Crossroads', st:'est', status:'You are here',
+   lede:'Familiarity is usually treated as one contrast. Little is known about people who know a place but not the route.',
+   hWhat:'The gap',
+   what:'Existing work covers wayfinding, embodied cognition and the difference between familiar and unfamiliar navigators. Less is known about what happens at real decision points when someone who knows a setting must find a route they do not know.',
+   hLearn:'Hypotheses',
+   learned:['H1 · Profile A shows more exploratory bodily behaviour at decision points (pausing, scanning, changing direction, retracing) than Profile B.','H2 · Both profiles combine environmental cues with bodily orientation, but B draws more on remembered spatial knowledge and A more on visible cues.'],
+   sources:['Kondyli & Bhatt (2021)','Schmitt et al. (2019)','Kattenbeck et al. (2025)'],
+   more:{h:'A caution', t:'Because Profile B does not know the assigned route, differences between the profiles may be smaller than in earlier studies. Findings that do not support the hypotheses will be reported in the same way.'} },
+ { id:'ethics', chap:'Critical success factor', title:'Ethics and access', st:'pend', status:'Pending',
+   lede:'Fieldwork can only start once permissions and ethics approval are in place.',
+   hWhat:'What is needed',
+   what:'Authorisation from the transport authorities and station management, institutional ethics approval, and informed consent from every participant under GDPR.',
+   hLearn:'Why it matters',
+   learned:'Without access there is no data. Any limits on observation, photography or audio recording must be known before the task is fixed. Requests go in during February and March.',
+   sources:[], more:{h:'Privacy', t:'Participants are anonymised with codes and can withdraw at any time. Recordings and notes are stored safely, and visual documentation respects other passengers.'} },
+ { id:'expedition', chap:'Stop 4 · Methodology', title:'Expedition', st:'plan', status:'Planned',
+   lede:'Three phases and sixteen participants.',
+   hWhat:'The phases',
+   what:['Exploratory · literature, preliminary observation of the setting, defining profiles and scenarios','Generative · recruit, run the navigation task, observe, hold the walk-through','Evaluative · analyse, compare the two profiles, interpret'],
+   hLearn:'The task',
+   learned:'Each participant walks the same route with no directions. I follow at a discreet distance and mark decision points on a route map, then we revisit each one in a retrospective walk-through. People are not asked to talk while walking, so their movement stays natural.',
+   sources:['Sahoo & Schmidt (2020)'],
+   more:{h:'Sample and analysis', t:'Sixteen adults, eight per profile, with a minimum of six per profile. Behaviour is coded in four dimensions: bodily movement, visual exploration, environmental interaction and navigational decisions. Transcripts go through thematic analysis, then the two profiles are compared. Fieldwork runs April to May 2027, after a pilot.'} },
+ { id:'tworoutes', chap:'Stop 5 · Participant profiles', title:'Two routes', st:'plan', status:'Planned',
+   lede:'Same task, same start and destination, two kinds of participant. Choose a profile to see what I expect.',
+   hWhat:'The split',
+   what:'Profile A has little or no experience of the station. Profile B knows the station but not the assigned route. Click a route on the map or use the buttons.',
+   learned:'', sources:[], more:null, fork:true },
+ { id:'destination', chap:'Stop 6 · Outcomes', title:'Destination', st:'exp', status:'Expected',
+   lede:'An empirical account of embodied wayfinding, and design considerations for interaction design.',
+   hWhat:'What I expect to deliver',
+   what:'An account of how familiarity shapes embodied wayfinding at decision points, and design considerations that each link to an observed pattern. It is meant for researchers, station designers and interaction designers.',
+   hLearn:'What stays open',
+   learned:'The study observes existing behaviour. It does not build or test a navigation system, and whether the findings hold in other stations is a question for later work.',
+   sources:[], more:{h:'When', t:'Submission is at the end of June 2027 and the defence is in July. Results may go to ACM CHI or DIS and to the journal Environment and Behavior.'} },
+ { id:'journey', chap:'The whole journey', title:'Looking back', st:'est', status:'Overview',
+   lede:'From a problem about bodies and places to a plan for watching how familiarity changes the way people find their way.',
+   hWhat:'My reflection',
+   what:'[Write your own reflection here: what changed in your thinking along the way, and what you would tell someone starting the same journey.]',
+   learned:'', sources:[], more:null, end:true }
+];
+const FORK = {
+  A:{t:'Profile A · first-timers', x:['H1 · More exploratory bodily behaviour at decision points: pausing, scanning, changing direction, retracing.','H2 · Leans more on visible cues such as signs and layout.']},
+  B:{t:'Profile B · knows the station, not the route', x:['H1 · Less exploratory behaviour than Profile A.','H2 · Draws more on remembered spatial knowledge. Since the route is new to them, the difference may be smaller than in earlier studies.']}
+};
+const STATUS = {est:['Established','var(--lime)'],plan:['Planned','var(--amb)'],pend:['Pending or risk','var(--cor)'],exp:['Expected','var(--gry)']};
+const STOPS = {"1": {"x": 252.0, "y": 930.5, "f": 0.03}, "2": {"x": 580.4, "y": 826.2, "f": null}, "3": {"x": 924.8, "y": 905.5, "f": 0.17}, "4": {"x": 1048.8, "y": 793.1, "f": 0.205}, "5": {"x": 929.7, "y": 193.9, "f": 0.34}, "6": {"x": 364.0, "y": 166.9, "f": 0.46, "hx": 332.3, "hy": 125.6}, "7": {"x": 69.9, "y": 484.2, "f": 0.56}, "8": {"x": 235.8, "y": 777.8, "f": 0.65}, "9": {"x": 827.2, "y": 546.0, "f": 0.805, "fx": 541.2, "fy": 427.9}, "10": {"x": 560.0, "y": 575.0, "f": 1.0}};
+const META = {"sf": 0.095, "pawn": 0.46};
+</script>
+<script>
+(function(){
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const app=$('#app'), stage=$('#stage'), svg=$('#map'), card=$('#card');
+const road=$('#roadcore'), RL=road.getTotalLength(), mask=$('#maskpath');
+mask.style.strokeDasharray=RL+' '+(RL*2); 
+const trav=$('#trav'), ring=$('#ring');
+const WW=1200, WH=1000, WCX=600, WCY=520;
+let W=1,H=1, idx=0, deadSeen=false, route=null, busy=false, anim=null;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const N=CONTENT.length;
+const stCol=k=>({est:'var(--lime)',plan:'var(--amb)',pend:'var(--cor)',exp:'var(--gry)'}[k]);
+
+function measure(){const r=stage.getBoundingClientRect();W=r.width||1;H=r.height||1}
+const narrow=()=>W<760;
+/* camera target for a step */
+function target(i){
+  const c=CONTENT[i], S=STOPS[i];
+  if(c.start||c.end){ // fit the whole board beside the card
+    let s,ax,ay;
+    if(narrow()){s=Math.min(W/WW,(H*.5)/WH);ax=.5;ay=.27}
+    else{const cw=Math.min(340,W-48)+48;s=Math.min((W-cw)/WW,(H-90)/WH)*.98;ax=(W-cw)/2/W;ay=.54}
+    return {x:WCX,y:WCY,s:s,ax:ax,ay:ay,f:c.end?1:0,ring:0}
+  }
+  const base=Math.min(W/WW,H/WH);
+  let z=c.id==='deadends'?2.4:(c.id==='tworoutes'?1.55:(S&&['objectives','feedback','ethics'].includes(c.id)?2.2:2.0));
+  let x=S.x,y=S.y;
+  if(c.id==='tworoutes'){x=S.fx;y=S.fy}
+  const t={x:x,y:y,z:z,s:base*z,ax:narrow()?.5:.34,ay:narrow()?.27:.5,f:S.f==null?META.sf:S.f,ring:c.id==='tworoutes'?0:1,rx:S.x,ry:S.y};
+  if(c.id==='deadends'){t.tx=S.x;t.ty=S.y}
+  return t;
+}
+const cur={x:WCX,y:WCY,ls:0,ax:.5,ay:.5,f:0,tx:null,ty:null,rx:0,ry:0,ring:0};
+function apply(){
+  const s=Math.exp(cur.ls), vw=W/s, vh=H/s;
+  const vx=cur.x-cur.ax*vw, vy=cur.y-cur.ay*vh;
+  svg.setAttribute('viewBox',vx.toFixed(2)+' '+vy.toFixed(2)+' '+vw.toFixed(2)+' '+vh.toFixed(2));
+  // traveller + lit path
+  const len=cur.f*RL; mask.style.strokeDashoffset=(RL-len);
+  let p; if(cur.tx!=null&&cur.dead>0){const q=road.getPointAtLength(len);p={x:q.x+(cur.tx-q.x)*cur.dead,y:q.y+(cur.ty-q.y)*cur.dead}}else p=road.getPointAtLength(len);
+  trav.setAttribute('cx',p.x.toFixed(1));trav.setAttribute('cy',p.y.toFixed(1));
+  ring.setAttribute('cx',cur.rx);ring.setAttribute('cy',cur.ry);ring.setAttribute('opacity',cur.ring*.9);
+  const vp=$('#vp');vp.setAttribute('x',vx);vp.setAttribute('y',vy);vp.setAttribute('width',vw);vp.setAttribute('height',vh);
+}
+const ease=t=>t*t*(3-2*t);
+function fly(i,dur,done){
+  const T=target(i), from={x:cur.x,y:cur.y,ls:cur.ls,ax:cur.ax,ay:cur.ay,f:cur.f,dead:cur.dead||0};
+  const toLs=Math.log(T.s), dead=CONTENT[i].dead?1:0;
+  const dist=Math.hypot(T.x-from.x,T.y-from.y);
+  const dip=Math.min(.55,dist/1100);
+  if(CONTENT[i].dead){cur.tx=T.tx;cur.ty=T.ty}
+  cur.rx=T.rx||0;cur.ry=T.ry||0;
+  if(anim)cancelAnimationFrame(anim);
+  if(reduce)dur=0;
+  const t0=performance.now();busy=true;
+  const wasDead=from.dead>0;
+  const step=now=>{
+    const k=dur?Math.min(1,(now-t0)/dur):1, e=ease(k);
+    cur.x=from.x+(T.x-from.x)*e;cur.y=from.y+(T.y-from.y)*e;
+    cur.ls=from.ls+(toLs-from.ls)*e-Math.sin(Math.PI*k)*dip;
+    cur.ax=from.ax+(T.ax-from.ax)*e;cur.ay=from.ay+(T.ay-from.ay)*e;
+    cur.f=from.f+(T.f-from.f)*e;cur.dead=from.dead+(dead-from.dead)*e;cur.ring=T.ring*e;
+    apply();
+    if(k<1)anim=requestAnimationFrame(step);else{busy=false;if(!dead)cur.tx=null;done&&done()}
+  };
+  anim=requestAnimationFrame(step);
+}
+/* navigation rules */
+function nextIdx(i){ if(i===1&&!deadSeen)return 2; if(i===1&&deadSeen)return 3; return Math.min(N-1,i+1) }
+function prevIdx(i){ if(i===3)return 1; if(i===2)return 1; return Math.max(0,i-1) }
+function go(i,opts){
+  opts=opts||{};
+  if(i<0||i>=N)return;
+  const prev=idx;idx=i;
+  if(i!==9)route=route;
+  render(prev,opts);
+  fly(i,opts.dur||1150);
+  try{history.replaceState(null,'','#'+CONTENT[i].id)}catch(e){}
+}
+function advance(dir){
+  if(busy)return;
+  if(dir>0){
+    if(CONTENT[idx].dead){retrace();return}
+    go(nextIdx(idx))
+  } else go(prevIdx(idx));
+}
+function retrace(){
+  deadSeen=true;toast('Dead end. Back to Departure.');
+  go(1,{dur:1300});
+}
+let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2400)}
+
+/* card */
+function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+function render(prev,opts){
+  const c=CONTENT[idx];
+  card.classList.add('swap');
+  setTimeout(()=>{
+    card.style.setProperty('--c',stCol(c.st));$('#body').style.setProperty('--c',stCol(c.st));
+    $('#chap').textContent=c.chap;$('#ttl').textContent=c.title;$('#status').textContent=c.status;
+    let h='';
+    if(DRAFT)h+='<span class="draft">Draft text</span>';
+    h+='<p class="lede">'+esc(c.lede)+'</p>';
+    const blk=x=>Array.isArray(x)?'<ul>'+x.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>':'<p>'+esc(x)+'</p>';
+    if(c.what)h+='<div><h3>'+esc(c.hWhat||'What happened')+'</h3>'+blk(c.what)+'</div>';
+    if(c.learned)h+='<div><h3>'+esc(c.hLearn||'What I learned')+'</h3>'+blk(c.learned)+'</div>';
+    if(c.fork){h+='<div class="choice"><button class="amb" data-r="A" aria-pressed="false">Profile A</button><button class="amb" data-r="B" aria-pressed="false">Profile B</button></div><div id="forkres"></div>'}
+    if(c.sources&&c.sources.length)h+='<div><h3>Sources</h3><div class="src">'+c.sources.map(s=>'<span>'+esc(s)+'</span>').join('')+'</div></div>';
+    if(c.more){h+='<button class="link" id="moreb" aria-expanded="false">More detail ▾</button><div class="more" id="more"><div><h3>'+esc(c.more.h)+'</h3><p>'+esc(c.more.t)+'</p></div></div>'}
+    $('#body').innerHTML=h;$('#body').scrollTop=0;
+    let a='';
+    if(c.start)a='<span class="sp"></span><button class="solid" id="nx">Start the journey →</button>';
+    else if(c.dead)a='<button id="pv">← Back</button><span class="sp"></span><button class="cor solid" id="nx">Retrace to Departure ↩</button>';
+    else if(c.end)a='<button id="pv">← Back</button><span class="sp"></span><button class="solid" id="rs">Travel again ↺</button>';
+    else a='<button id="pv">← Back</button><span id="count">'+countLabel()+'</span><span class="sp"></span><button class="solid" id="nx">Next →</button>';
+    $('#actions').innerHTML=a;
+    bind();updateChrome();
+    card.classList.remove('swap');
+  },opts&&opts.instant?0:180);
+}
+function countLabel(){const n=CONTENT[idx].id==='deadends'?'':idx;return ''}
+function bind(){
+  const nx=$('#nx'),pv=$('#pv'),rs=$('#rs'),mb=$('#moreb');
+  nx&&nx.addEventListener('click',()=>advance(1));
+  pv&&pv.addEventListener('click',()=>advance(-1));
+  rs&&rs.addEventListener('click',()=>{deadSeen=false;route=null;setRoute(null);go(0,{dur:1600})});
+  mb&&mb.addEventListener('click',()=>{const m=$('#more'),o=m.classList.toggle('open');mb.setAttribute('aria-expanded',o);mb.textContent=o?'Less detail ▴':'More detail ▾'});
+  $$('#body [data-r]').forEach(b=>b.addEventListener('click',()=>setRoute(b.dataset.r)));
+  if(CONTENT[idx].fork)setRoute(route);
+}
+const blk2=a=>'<ul>'+a.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>';
+function setRoute(r){
+  route=r;
+  $$('.rt').forEach(p=>{p.classList.toggle('on',r===p.dataset.r);p.classList.toggle('off',!!r&&r!==p.dataset.r)});
+  $$('.fl').forEach(p=>p.classList.toggle('off',!!r&&r!==p.dataset.r));
+  $$('#body [data-r]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r===r));
+  const res=$('#forkres');if(res){res.innerHTML=r?'<div class="result"><h3 style="margin:0 0 6px">'+esc(FORK[r].t)+'</h3>'+blk2(FORK[r].x)+'</div>':''}
+}
+/* chrome: stepper, active stop, minimap */
+function buildChrome(){
+  const st=$('#stepper');st.innerHTML='';
+  CONTENT.forEach((c,i)=>{const b=document.createElement('button');b.className='dot';b.style.setProperty('--c',stCol(c.st));b.setAttribute('aria-label',c.title);b.title=c.title;b.addEventListener('click',()=>{if(!busy)go(i)});st.appendChild(b)});
+  const md=$('#minidots');
+  Object.keys(STOPS).forEach(k=>{const s=STOPS[k],c=CONTENT[k];const g=document.createElementNS('http://www.w3.org/2000/svg','circle');g.setAttribute('cx',s.x);g.setAttribute('cy',s.y);g.setAttribute('r',22);g.setAttribute('fill',stCol(c.st).replace('var(--lime)','#A8B93A').replace('var(--amb)','#E0B04A').replace('var(--cor)','#E07A5F').replace('var(--gry)','#7C8891'));g.setAttribute('class','md');g.addEventListener('click',()=>{if(!busy)go(+k)});md.appendChild(g)});
+  const ch=$('#chips');
+  [['est','Established'],['plan','Planned'],['pend','Pending or risk'],['exp','Expected']].forEach(([k,t])=>{
+    const b=document.createElement('button');b.className='chip';b.style.setProperty('--c',stCol(k));b.setAttribute('aria-pressed','true');b.innerHTML='<i></i>'+t;
+    b.addEventListener('click',()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);svg.classList.toggle('hide-'+k,!on)});ch.appendChild(b)});
+}
+function updateChrome(){
+  $$('#stepper .dot').forEach((d,i)=>{d.classList.toggle('now',i===idx);d.classList.toggle('done',i<idx)});
+  $$('.stop').forEach(s=>s.classList.toggle('active',+s.dataset.i===idx));
+  const fit=(CONTENT[idx].start||CONTENT[idx].end);$('#mini').style.opacity=fit?0:1;$('#legend2').style.opacity=fit?0:1;
+  if(CONTENT[idx].fork&&!route){}
+}
+/* map interaction */
+const tip=$('#tip');
+const TEASE={1:'The research problem',2:'What could send the study back',3:'General and specific objectives',4:'Five topics of literature',5:'Teacher feedback, 3 December',6:'The gap and H1 / H2',7:'Permissions and GDPR',8:'Three phases, 16 participants',9:'Profile A and Profile B',10:'What the work should deliver'};
+$$('.stop').forEach(s=>{
+  const i=+s.dataset.i;
+  s.addEventListener('click',()=>{if(!busy)go(i)});
+  s.addEventListener('mouseenter',e=>{const c=CONTENT[i];tip.innerHTML='<b>'+esc(c.title)+'</b><em>'+STATUS[c.st][0]+' · '+esc(TEASE[i]||'')+'</em>';tip.style.opacity=1});
+  s.addEventListener('mousemove',e=>{tip.style.left=Math.min(innerWidth-250,e.clientX+14)+'px';tip.style.top=(e.clientY+14)+'px'});
+  s.addEventListener('mouseleave',()=>tip.style.opacity=0);
+});
+$$('.rhit,.fl').forEach(p=>p.addEventListener('click',()=>{if(idx!==9){if(!busy)go(9)}else setRoute(p.dataset.r)}));
+/* input */
+let wheelLock=false,lastW=0;
+stage.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const now=performance.now();const fresh=now-lastW>140;lastW=now;
+  if(wheelLock||busy)return;
+  if(Math.abs(e.deltaY)<8)return;
+  if(!fresh&&wheelLock)return;
+  wheelLock=true;advance(e.deltaY>0?1:-1);
+  const rel=()=>{if(performance.now()-lastW>160&&!busy)wheelLock=false;else setTimeout(rel,80)};setTimeout(rel,500);
+},{passive:false});
+card.addEventListener('wheel',e=>{const b=$('#body');if(b.scrollHeight>b.clientHeight+2)e.stopPropagation()},{passive:true});
+addEventListener('keydown',e=>{
+  if(e.target.closest&&e.target.closest('button')&&(e.key==='Enter'||e.key===' '))return;
+  const k=e.key;
+  if(['ArrowRight','ArrowDown','PageDown',' '].includes(k)){e.preventDefault();advance(1)}
+  else if(['ArrowLeft','ArrowUp','PageUp'].includes(k)){e.preventDefault();advance(-1)}
+  else if(k==='Home'){if(!busy)go(0)}else if(k==='End'){if(!busy)go(N-1)}
+});
+let ty0=null,tx0=null;
+stage.addEventListener('touchstart',e=>{ty0=e.touches[0].clientY;tx0=e.touches[0].clientX},{passive:true});
+stage.addEventListener('touchend',e=>{if(ty0==null)return;const dy=ty0-e.changedTouches[0].clientY,dx=tx0-e.changedTouches[0].clientX;ty0=null;
+  if(Math.max(Math.abs(dx),Math.abs(dy))>50)advance((Math.abs(dy)>Math.abs(dx)?dy:dx)>0?1:-1)},{passive:true});
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{measure();const T=target(idx);cur.x=T.x;cur.y=T.y;cur.ls=Math.log(T.s);cur.ax=T.ax;cur.ay=T.ay;apply()},60)});
+
+/* start */
+measure();buildChrome();
+const h0=(location.hash||'').slice(1);let start=CONTENT.findIndex(c=>c.id===h0);if(start<0)start=0;
+if(start>1)deadSeen=true;
+idx=start;
+{const T=target(idx);cur.x=T.x;cur.y=T.y;cur.ls=Math.log(T.s);cur.ax=T.ax;cur.ay=T.ay;cur.f=T.f;cur.ring=T.ring;cur.rx=T.rx||0;cur.ry=T.ry||0;cur.dead=0;
+ if(CONTENT[idx].dead){cur.tx=T.tx;cur.ty=T.ty;cur.dead=1}apply()}
+render(0,{instant:true});
+addEventListener('hashchange',()=>{const i=CONTENT.findIndex(c=>c.id===location.hash.slice(1));if(i>=0&&i!==idx&&!busy)go(i)});
+window.__j={go,advance,get idx(){return idx}};
+})();
+</script>
